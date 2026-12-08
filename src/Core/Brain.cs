@@ -24,6 +24,7 @@ namespace DesktopPet
         public int NightEndHour = 7;
         public double SleepWhenIdleMinutes = 10;
         public double Activity = 1.0;        // 클수록 덜 쉬고 더 돌아다님
+        public double TalkChance = 0.5;      // 대사를 말할 확률(0~1). 낮출수록 덜 말함
     }
 
     public sealed class BrainStats
@@ -889,10 +890,20 @@ namespace DesktopPet
         }
 
         /// <summary>그 동작에 대사 파일이 있으면 무작위로 하나 말한다(같은 동작 연속 스팸만 살짝 억제).</summary>
+        /// <summary>이번에 대사를 말할지 확률(cfg.TalkChance)로 결정한다.</summary>
+        bool WantTalk()
+        {
+            double p = cfg.TalkChance;
+            if (p >= 1.0) return true;
+            if (p <= 0.0) return false;
+            return rng.NextDouble() < p;
+        }
+
         void TriggerMotionLine(string m)
         {
             if (lines.Count("motion:" + m) == 0) return;
             if (m == lastMotionLineKey && clock - lastMotionLineTime < 3.0) return;
+            if (!WantTalk()) return;   // 확률적으로만 발화(너무 자주 말하지 않도록)
             string s = lines.Pick("motion:" + m, null);
             if (s != null)
             {
@@ -988,7 +999,7 @@ namespace DesktopPet
                 if (seconds <= 0) seconds = Math.Max(0.1, b.anim.OneShotDuration(motion)) * repeat;
                 b.ForceLoop = forceLoop || repeat > 1;
                 // 동작별 대사 파일이 있으면 그게 우선(SetMotion 에서 이미 말함) — 카테고리 대사는 건너뜀
-                if (bubbleCategory != null && b.MotionLineCount(motion) == 0) b.Say(b.lines.Pick(bubbleCategory, name));
+                if (bubbleCategory != null && b.MotionLineCount(motion) == 0 && b.WantTalk()) b.Say(b.lines.Pick(bubbleCategory, name));
                 t = 0;
             }
 

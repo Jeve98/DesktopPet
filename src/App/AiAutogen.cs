@@ -67,8 +67,9 @@ namespace DesktopPet
             StringBuilder sb = new StringBuilder();
             sb.Append("너는 컴퓨터 바탕화면 위에 사는 작은 마스코트 캐릭터야. ");
             if (!string.IsNullOrEmpty(persona)) sb.Append("너의 성격과 말투는 시스템 설정(페르소나)을 그대로 따른다. ");
-            sb.Append("지금 ").Append(hint).Append(" 상황이야. 이 상황에서 네가 혼잣말로 할 법한 짧은 대사 ").Append(n).Append("개를 만들어줘. ");
-            sb.Append("규칙: 한 줄에 하나씩, 번호·불릿·따옴표·설명 없이 대사만. 각 줄 20자 이내. 페르소나의 말투와 언어를 지켜.");
+            sb.Append("지금 ").Append(hint).Append(" 상황이야. 이 상황에서 네가 혼잣말로 할 법한 서로 다른 짧은 대사 ").Append(n).Append("개를 만들어줘.\n");
+            sb.Append("출력은 '한 줄에 대사 하나'로, 정확히 ").Append(n).Append("줄. 번호·불릿·따옴표·설명·빈 줄 없이 대사만 적어. 각 줄 20자 이내. 페르소나의 말투와 언어를 지켜.\n");
+            sb.Append("예시 형식:\n반가워!\n오늘도 힘내자\n또 보네");
             return sb.ToString();
         }
 
@@ -76,11 +77,26 @@ namespace DesktopPet
         {
             List<string> r = new List<string>();
             if (string.IsNullOrEmpty(reply)) return r;
-            foreach (string raw in reply.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            // 1차: 줄바꿈 기준으로 분리
+            AddPieces(reply.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'), r, max);
+            // 모델이 여러 대사를 '한 줄'에 몰아넣은 경우(번호나 구분자)엔 그 한 줄을 다시 쪼갠다
+            if (r.Count <= 1 && reply.Trim().Length > 0)
+            {
+                r.Clear();
+                string one = reply.Replace("\r", " ").Replace("\n", " ");
+                string[] parts = System.Text.RegularExpressions.Regex.Split(one, @"\s*(?:\d+\s*[.)]\s*|[|/•·\t]+)\s*");
+                AddPieces(parts, r, max);
+            }
+            return r;
+        }
+
+        static void AddPieces(string[] parts, List<string> r, int max)
+        {
+            foreach (string raw in parts)
             {
                 string s = raw.Trim();
                 s = s.TrimStart('-', '*', '•', '·', ' ', '\t');
-                // "1." "2)" 같은 번호 제거
+                // "1." "2)" 같은 앞 번호 제거
                 int cut = 0;
                 while (cut < s.Length && cut < 2 && char.IsDigit(s[cut])) cut++;
                 if (cut > 0 && cut < s.Length && (s[cut] == '.' || s[cut] == ')')) s = s.Substring(cut + 1).Trim();
@@ -91,7 +107,6 @@ namespace DesktopPet
                 r.Add(s);
                 if (r.Count >= max) break;
             }
-            return r;
         }
 
         static void WriteLines(string path, List<string> lines)

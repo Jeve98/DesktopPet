@@ -244,6 +244,55 @@ static class BrainSim
         Console.WriteLine(failures == before ? "  OK" : "  FAILED");
     }
 
+    // 주어진 발화 확률로 시뮬레이션하고, 뜬 말풍선 수를 센다(잠·클릭·집기 없음 → 발화원은 동작별 대사뿐).
+    static int TalkRun(WorldSnapshot world, int seed, double talkChance, int ticks)
+    {
+        Lines lines = new Lines(seed);
+        lines.Set("motion:idle", new[] { "음…", "가만히", "흐음" });
+        lines.Set("motion:walk", new[] { "걷자", "가볼까", "어디로" });
+        lines.Set("motion:sit", new[] { "앉아 쉬자" });
+        lines.Set("motion:tilt", new[] { "응?" });
+        BrainConfig cfg = new BrainConfig();
+        cfg.TalkChance = talkChance;
+        cfg.SleepAtNight = false; cfg.SleepWhenIdleMinutes = 0;   // 잠 방지(발화원 격리)
+        Brain b = new Brain(cfg, lines, new FixedAnim(), seed);
+        b.SetPetSize(76, 92);
+        b.SetAvailableSpecials(new[] { "tilt", "peek", "poke", "look_up", "sit", "jump", "fall", "land" });   // sleep 제외
+        MonitorInfo m0 = world.Monitors[0];
+        b.Place(m0.WorkArea.Left + m0.WorkArea.Width * 0.5, m0.WorkArea.Bottom - 10 * m0.DpiScale);
+        double dt = 0.033, t = 0;
+        DateTime day = new DateTime(2026, 12, 7, 14, 0, 0);
+        int bubbles = 0; string last = null;
+        for (int i = 0; i < ticks; i++)
+        {
+            t += dt;
+            b.Update(dt, world, 1.0, day.AddSeconds(t));   // 낮, userIdle 1초 → 안 잠
+            if (b.Bubble != null && b.Bubble != last) bubbles++;
+            last = b.Bubble;
+        }
+        return bubbles;
+    }
+
+    static void TalkGate(WorldSnapshot world)
+    {
+        Console.WriteLine("== talk-chance gate");
+        int before = failures;
+        // p=1.0 와 p=0.0 은 WantTalk가 rng를 소비하지 않고 단락되므로 같은 시드면 '동일한 동작열' → 결정적 비교
+        int c1 = TalkRun(world, 101, 1.0, 20000);
+        int c0 = TalkRun(world, 101, 0.0, 20000);
+        Console.WriteLine("  p=1.0 bubbles=" + c1 + "   p=0.0 bubbles=" + c0);
+        if (c0 != 0) Fail("talk-gate", 0, "p=0 인데 대사가 나옴: " + c0);
+        if (c1 < 10) Fail("talk-gate", 0, "p=1 인데 대사가 너무 적음: " + c1);
+        // 0.5: 여러 시드 합계가 100% 대비 대략 절반(25~75%) 범위인지
+        int s100 = 0, s50 = 0;
+        for (int seed = 200; seed < 210; seed++) { s100 += TalkRun(world, seed, 1.0, 6000); s50 += TalkRun(world, seed, 0.5, 6000); }
+        double ratio = s100 > 0 ? (double)s50 / s100 : 0;
+        Console.WriteLine("  10seeds sum: p=1.0 " + s100 + "  p=0.5 " + s50 + "  ratio=" + ratio.ToString("0.00"));
+        if (s100 <= 0) Fail("talk-gate", 0, "p=1 합계 0");
+        if (ratio < 0.25 || ratio > 0.75) Fail("talk-gate", 0, "0.5 비율이 예상 밖: " + ratio.ToString("0.00"));
+        Console.WriteLine(failures == before ? "  OK" : "  FAILED");
+    }
+
     static int Main()
     {
         // 1) 1080p 단일 모니터, 왼쪽 아이콘 열 + 떨어진 아이콘 하나
@@ -280,6 +329,10 @@ static class BrainSim
         int f0 = failures;
         Run("calm single 1080p", w1, 5, 60000, true, false, true);
         Run("calm dual", w2, 6, 60000, true, false, true);
+
+        // 7) 대사 발화 확률 게이트
+        TalkGate(w1);
+
         Console.WriteLine(failures == 0 ? "ALL OK" : ("FAILURES: " + failures));
         return failures == 0 ? 0 : 1;
     }

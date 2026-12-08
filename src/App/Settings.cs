@@ -23,6 +23,8 @@ namespace DesktopPet
         public double MaxHopDistance = 320;
         public bool ExploreDesktopIcons = true;
         public bool ExploreTaskbar = true;
+        public int IconScanSeconds = 8;        // 바탕화면 아이콘 스캔 주기(초). 길수록 explorer 부하↓
+        public int TaskbarScanSeconds = 20;    // 작업 표시줄 스캔 주기(초)
         public bool ShowSpeechBubbles = true;
         public string BubbleFont = "Malgun Gothic";
         public double BubbleFontSize = 13;
@@ -32,6 +34,7 @@ namespace DesktopPet
         public int NightEndHour = 7;
         public double SleepWhenIdleMinutes = 10;
         public double Activity = 1.0;
+        public double TalkChance = 0.5;    // 대사를 말할 확률(0~1). 0.5면 발화 기회의 절반만 말함
         public bool AiAutoGenerateLines = true;   // 시작 시 AI로 빈 동작의 대사 자동 생성(개발자 모드 + AI 키 필요)
 
         public string LoadError;
@@ -52,6 +55,8 @@ namespace DesktopPet
   ""maxHopDistance"": 320,
   ""exploreDesktopIcons"": true,
   ""exploreTaskbar"": true,
+  ""iconScanSeconds"": 8,
+  ""taskbarScanSeconds"": 20,
   ""showSpeechBubbles"": true,
   ""bubbleFont"": ""Malgun Gothic"",
   ""bubbleFontSize"": 13,
@@ -61,6 +66,7 @@ namespace DesktopPet
   ""nightEndHour"": 7,
   ""sleepWhenIdleMinutes"": 10,
   ""activity"": 1.0,
+  ""talkChance"": 0.5,
   ""aiAutoGenerateLines"": true
 }
 ";
@@ -107,6 +113,8 @@ namespace DesktopPet
             s.MaxHopDistance = Json.Num(d, "maxHopDistance", s.MaxHopDistance, 0, 3000);
             s.ExploreDesktopIcons = Json.Bool(d, "exploreDesktopIcons", s.ExploreDesktopIcons);
             s.ExploreTaskbar = Json.Bool(d, "exploreTaskbar", s.ExploreTaskbar);
+            s.IconScanSeconds = (int)Json.Num(d, "iconScanSeconds", s.IconScanSeconds, 1, 300);
+            s.TaskbarScanSeconds = (int)Json.Num(d, "taskbarScanSeconds", s.TaskbarScanSeconds, 1, 600);
             s.ShowSpeechBubbles = Json.Bool(d, "showSpeechBubbles", s.ShowSpeechBubbles);
             s.BubbleFont = Json.Str(d, "bubbleFont", s.BubbleFont);
             s.BubbleFontSize = Json.Num(d, "bubbleFontSize", s.BubbleFontSize, 6, 72);
@@ -116,6 +124,7 @@ namespace DesktopPet
             s.NightEndHour = (int)Json.Num(d, "nightEndHour", s.NightEndHour, 0, 23);
             s.SleepWhenIdleMinutes = Json.Num(d, "sleepWhenIdleMinutes", s.SleepWhenIdleMinutes, 0, 100000);
             s.Activity = Json.Num(d, "activity", s.Activity, 0.2, 5);
+            s.TalkChance = Json.Num(d, "talkChance", s.TalkChance, 0, 1);
             s.AiAutoGenerateLines = Json.Bool(d, "aiAutoGenerateLines", s.AiAutoGenerateLines);
         }
 
@@ -143,6 +152,7 @@ namespace DesktopPet
             c.NightEndHour = NightEndHour;
             c.SleepWhenIdleMinutes = SleepWhenIdleMinutes;
             c.Activity = Activity;
+            c.TalkChance = TalkChance;
         }
     }
 

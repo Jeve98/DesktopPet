@@ -44,9 +44,14 @@ namespace DesktopPet
     internal sealed class FrameSource
     {
         public string Motion;
-        public List<byte[]> Pngs = new List<byte[]>();
+        public List<byte[]> Pngs = new List<byte[]>();   // 내장 팩: 메모리의 바이트 (또는 테스트에서 직접 주입)
+        public List<string> PngPaths;                     // 폴더 소스: 파일 경로(지연 로딩). null이 아니면 이쪽을 씀
         public byte[] AnimJson;   // 없을 수 있음
         public bool FromDisk;
+
+        // 폴더 소스는 경로만 들고 있다가, 빌드 때 '고른 프레임만' 디스크에서 읽는다(메모리·디스크 절약).
+        public int Count { get { return PngPaths != null ? PngPaths.Count : Pngs.Count; } }
+        public byte[] BytesAt(int i) { return PngPaths != null ? File.ReadAllBytes(PngPaths[i]) : Pngs[i]; }
     }
 
     /// <summary>
@@ -150,14 +155,10 @@ namespace DesktopPet
                             src = new FrameSource();
                             src.Motion = motion;
                             src.FromDisk = true;
-                            foreach (string f in pngs)
-                            {
-                                try { src.Pngs.Add(File.ReadAllBytes(f)); }
-                                catch (Exception ex) { Log.Error("그림 읽기 " + motion + "/" + Path.GetFileName(f), ex); }
-                            }
+                            src.PngPaths = pngs;   // 경로만 보관 — 빌드 때 고른 프레임만 읽음(전부 즉시 읽지 않음)
                             string anim = Path.Combine(dir, "anim.json");
                             if (File.Exists(anim)) { try { src.AnimJson = File.ReadAllBytes(anim); } catch (Exception) { } }
-                            if (src.Pngs.Count == 0) src = null;
+                            if (src.Count == 0) src = null;
                         }
                     }
                 }
@@ -203,7 +204,7 @@ namespace DesktopPet
             {
                 try
                 {
-                    Anim a = BuildAnim(src, scale, pixelArt);
+                    Anim a = BuildAnim(src, scale, pixelArt, maxFrames);
                     if (a == null) continue;
                     set.anims[src.Motion] = a;
                     report.AppendLine("  " + src.Motion + ": " + a.Frames.Count + "프레임 " + (src.FromDisk ? "[폴더]" : "[내장]")
@@ -225,9 +226,9 @@ namespace DesktopPet
         {
             // idle 을 먼저 처리해서 '기준 내용 높이'를 잡는다(없으면 처음 동작 기준).
             List<FrameSource> order = new List<FrameSource>();
-            FrameSource idle = sources.Find(delegate(FrameSource s) { return s.Motion == "idle" && s.Pngs.Count > 0; });
+            FrameSource idle = sources.Find(delegate(FrameSource s) { return s.Motion == "idle" && s.Count > 0; });
             if (idle != null) order.Add(idle);
-            foreach (FrameSource s in sources) if (!ReferenceEquals(s, idle) && s.Pngs.Count > 0) order.Add(s);
+            foreach (FrameSource s in sources) if (!ReferenceEquals(s, idle) && s.Count > 0) order.Add(s);
 
             StringBuilder report = new StringBuilder();
             double refContentH = -1, scale = 1;
@@ -236,8 +237,8 @@ namespace DesktopPet
                 List<Bitmap> raw = new List<Bitmap>();
                 try
                 {
-                    List<byte[]> pngs = Subsample(src.Pngs, maxFrames);
-                    foreach (byte[] b in pngs) raw.Add(DecodePng(b));
+                    List<int> idx = PickIndices(src.Count, maxFrames);
+                    foreach (int i in idx) raw.Add(DecodePng(src.BytesAt(i)));
                     int L, T, R, B;
                     if (!UnionBounds(raw, 20, out L, out T, out R, out B)) continue;
                     int cropW = R - L, cropH = B - T;
@@ -276,7 +277,7 @@ namespace DesktopPet
                     foreach (Bitmap bm in raw) a.Frames.Add(CropScale(bm, L, T, cropW, cropH, scale, pixelArt));
                     set.anims[src.Motion] = a;
                     report.AppendLine("  " + src.Motion + ": " + a.Frames.Count + "프레임 " + (src.FromDisk ? "[폴더]" : "[내장]")
-                        + " (내용 " + cropW + "×" + cropH + (pngs.Count < src.Pngs.Count ? (", " + src.Pngs.Count + "장중 추출") : "")
+                        + " (내용 " + cropW + "×" + cropH + (idx.Count < src.Count ? (", " + src.Count + "장중 추출") : "")
                         + ", " + a.Fps + "fps" + (a.Loop ? ", 반복" : ", 한 번") + ")");
                 }
                 catch (Exception ex)
@@ -293,12 +294,13 @@ namespace DesktopPet
             return set;
         }
 
-        static List<byte[]> Subsample(List<byte[]> list, int maxFrames)
+        // 전체 프레임 중 maxFrames 이하로 고르게 '인덱스'만 추린다(실제 바이트는 고른 것만 읽음).
+        static List<int> PickIndices(int count, int maxFrames)
         {
-            if (maxFrames <= 0 || list.Count <= maxFrames) return list;
-            int step = (list.Count + maxFrames - 1) / maxFrames;
-            List<byte[]> r = new List<byte[]>();
-            for (int i = 0; i < list.Count; i += step) r.Add(list[i]);
+            List<int> r = new List<int>();
+            if (maxFrames <= 0 || count <= maxFrames) { for (int i = 0; i < count; i++) r.Add(i); return r; }
+            int step = (count + maxFrames - 1) / maxFrames;
+            for (int i = 0; i < count; i += step) r.Add(i);
             return r;
         }
 
@@ -381,15 +383,15 @@ namespace DesktopPet
 
         static int ReferenceHeight(List<FrameSource> sources)
         {
-            FrameSource idle = sources.Find(delegate(FrameSource s) { return s.Motion == "idle" && s.Pngs.Count > 0; });
-            FrameSource pick = idle ?? sources.Find(delegate(FrameSource s) { return s.Pngs.Count > 0; });
+            FrameSource idle = sources.Find(delegate(FrameSource s) { return s.Motion == "idle" && s.Count > 0; });
+            FrameSource pick = idle ?? sources.Find(delegate(FrameSource s) { return s.Count > 0; });
             if (pick == null) return 0;
-            using (Bitmap b = DecodePng(pick.Pngs[0])) return b.Height;
+            using (Bitmap b = DecodePng(pick.BytesAt(0))) return b.Height;
         }
 
-        static Anim BuildAnim(FrameSource src, double scale, bool pixelArt)
+        static Anim BuildAnim(FrameSource src, double scale, bool pixelArt, int maxFrames)
         {
-            if (src.Pngs.Count == 0) return null;
+            if (src.Count == 0) return null;
             Anim a = new Anim();
             a.Name = src.Motion;
             a.FromDisk = src.FromDisk;
@@ -410,9 +412,9 @@ namespace DesktopPet
                 catch (Exception ex) { Log.Error(src.Motion + " anim.json", ex); }
             }
 
-            foreach (byte[] bytes in src.Pngs)
+            foreach (int i in PickIndices(src.Count, maxFrames))
             {
-                using (Bitmap raw = DecodePng(bytes))
+                using (Bitmap raw = DecodePng(src.BytesAt(i)))
                 {
                     if (a.Frames.Count == 0) { a.SourceWidth = raw.Width; a.SourceHeight = raw.Height; }
                     a.Frames.Add(ScaleImage(raw, scale, pixelArt));

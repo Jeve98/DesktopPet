@@ -113,8 +113,7 @@ namespace DesktopPet
             windowVisible = true;
             Render(true);
 
-            scanner.ScanIcons = settings.ExploreDesktopIcons;
-            scanner.ScanTaskbar = settings.ExploreTaskbar;
+            ApplyScanState();
             scanner.Start();
 
             timer = new Timer();
@@ -237,8 +236,7 @@ namespace DesktopPet
             settings.ApplyTo(brainConfig);
             LinesFile.Load(bakedLines, folder, lines);
             LinesFile.LoadMotionLines(baked, folder, dev.Enabled, lines);   // 동작별 대사 파일
-            scanner.ScanIcons = settings.ExploreDesktopIcons;
-            scanner.ScanTaskbar = settings.ExploreTaskbar;
+            ApplyScanState();
             snapshotDirty = true;
         }
 
@@ -271,7 +269,7 @@ namespace DesktopPet
                 {
                     nextFullscreenPoll = now + 1;
                     bool fs = settings.HideInFullscreen && Native.IsFullscreenActive(win.Handle, brain.X, brain.Y);
-                    if (fs != hiddenByFullscreen) { hiddenByFullscreen = fs; ApplyVisibility(); }
+                    if (fs != hiddenByFullscreen) { hiddenByFullscreen = fs; ApplyVisibility(); ApplyScanState(); }
                 }
                 if (!windowVisible) return;
 
@@ -420,6 +418,15 @@ namespace DesktopPet
                     if (n != "idle" && n != "walk" && sprites.Has(n)) avail.Add(n);
                 brain.SetAvailableSpecials(avail);
             }
+
+            // 아트 로딩에서 생긴 대형 임시 버퍼(원본 PNG·비트맵)는 .NET 대형 객체 힙(LOH)에 남아
+            // OS 반환이 늦다. 로딩 직후(시작·크기 변경 때만) 한 번 압축·수거해 상주 메모리를 낮춘다.
+            try
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect();
+            }
+            catch (Exception) { }
         }
 
         /// <summary>전용 그림이 없는 동작을 어떤 기본 동작으로 대체할지. 움직임·공중 계열은 walk, 나머지는 idle.</summary>
@@ -770,7 +777,7 @@ namespace DesktopPet
             System.Threading.Thread t = new System.Threading.Thread(delegate()
             {
                 int made = 0; string err = null;
-                try { made = AiAutogen.GenerateMissing(store, tx, folder, 6, null, out err); }
+                try { made = AiAutogen.GenerateMissing(store, tx, folder, 5, null, out err); }
                 catch (Exception ex) { err = ex.Message; Log.Error("대사 자동 생성", ex); }
                 AutogenDone(made, err, manual);
             });
@@ -1018,6 +1025,16 @@ namespace DesktopPet
             }
             catch (Exception ex) { Log.Error("아이콘", ex); }
             return SystemIcons.Application;
+        }
+
+        // 스캐너 상태 반영: 설정(탐색 on/off)과 주기, 그리고 전체화면으로 숨겨졌을 땐 스캔을 멈춘다(explorer 부하↓).
+        void ApplyScanState()
+        {
+            bool active = !hiddenByFullscreen;
+            scanner.ScanIcons = settings.ExploreDesktopIcons && active;
+            scanner.ScanTaskbar = settings.ExploreTaskbar && active;
+            scanner.IconScanMs = Math.Max(1, settings.IconScanSeconds) * 1000;
+            scanner.TaskbarScanMs = Math.Max(1, settings.TaskbarScanSeconds) * 1000;
         }
 
         void ApplyVisibility()

@@ -93,6 +93,8 @@ namespace DesktopPet
         Thread thread;
         public volatile bool ScanTaskbar = true;
         public volatile bool ScanIcons = true;
+        public volatile int IconScanMs = 8000;      // 바탕화면 아이콘 스캔 주기(기본 8초)
+        public volatile int TaskbarScanMs = 20000;  // 작업 표시줄 스캔 주기(기본 20초)
 
         public ScanResult Latest { get { return latest; } }
 
@@ -158,7 +160,7 @@ namespace DesktopPet
                         r.Error = (r.Error == null ? "" : r.Error + " / ") + "작업 표시줄 읽기 실패: " + ex.Message;
                         Log.Error("작업 표시줄 스캔", ex);
                     }
-                    nextTaskbar = DateTime.Now.AddSeconds(10);
+                    nextTaskbar = DateTime.Now.AddMilliseconds(Math.Max(2000, TaskbarScanMs));
                 }
                 r.Taskbar = taskbar;
                 latest = r;
@@ -167,7 +169,8 @@ namespace DesktopPet
                     firstLogged = true;
                     Log.Info("첫 스캔: 바탕화면 아이콘 " + r.Icons.Count + "개, 작업 표시줄 버튼 " + r.Taskbar.Count + "개" + (r.Error != null ? " (" + r.Error + ")" : ""));
                 }
-                for (int i = 0; i < 40 && !stop; i++) Thread.Sleep(100);   // 4초마다
+                int reps = Math.Max(5, IconScanMs / 100);   // 아이콘 스캔 주기(최소 0.5초)
+                for (int i = 0; i < reps && !stop; i++) Thread.Sleep(100);
             }
         }
 
