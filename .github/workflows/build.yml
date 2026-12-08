@@ -1,0 +1,46 @@
+name: Build
+
+# 릴리스를 publish하면 Windows 러너에서 exe를 빌드해 릴리스에 자동 첨부합니다.
+# 태그 푸시(v*)와 수동 실행(Actions 탭의 Run workflow)에서도 빌드 결과를 artifact로 올립니다.
+on:
+  release:
+    types: [published]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # 릴리스에 exe 업로드
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile (.NET Framework 4.8 csc)
+        shell: cmd
+        run: |
+          set "CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if not exist "%CSC%" set "CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
+          "%CSC%" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ ^
+            /out:DesktopPet.exe ^
+            /win32icon:pet.ico /win32manifest:app.manifest /resource:pet.ico,DesktopPet.pet.ico ^
+            /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
+            /r:System.Web.Extensions.dll /r:System.IO.Compression.dll ^
+            /recurse:src\*.cs
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesktopPet-exe
+          path: DesktopPet.exe
+          if-no-files-found: error
+
+      - name: Attach exe to release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" DesktopPet.exe --clobber

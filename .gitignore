@@ -1,0 +1,41 @@
+# ── 빌드 산출물 ───────────────────────────────
+DesktopPet.exe
+*.exe
+*.dll
+*.pdb
+bin/
+obj/
+build/
+dist/
+
+# ── 사용자 그림(스프라이트) ────────────────────
+# 저작권 보호: 게임에서 추출한 리소스를 실수로 커밋하지 않도록 기본 무시합니다.
+# 본인이 직접 만든 그림을 포크에 올리고 싶으면 `git add -f` 로 강제 추가하세요.
+sprites/**/*.png
+sprites/**/*.jpg
+sprites/**/*.jpeg
+sprites/**/*.gif
+sprites/**/*.bmp
+sprites/**/*.webp
+# 템플릿/가이드는 유지
+!sprites/**/lines.txt
+!sprites/**/.gitkeep
+
+# ── AI 데이터(절대 커밋 금지) ──────────────────
+# API 키·대화 이력 등. 평문이므로 공개 저장소에 올라가면 안 됩니다.
+ai/
+**/ai/
+keys.json
+config.json
+history/
+
+# ── 앱 상태/로그 ──────────────────────────────
+dev.json
+log.txt
+
+# ── OS / 에디터 ───────────────────────────────
+Thumbs.db
+.DS_Store
+.vs/
+.vscode/
+*.user
